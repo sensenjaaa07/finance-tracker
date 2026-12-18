@@ -8,6 +8,7 @@ const EMPTY_DATA = {
   accounts: [],
   transfers: [],
   budgets: [],
+  budgetContributions: [],
   budgetCycle: 'monthly',
   payPeriods: [],
 }
@@ -43,6 +44,7 @@ const applyData = (data, setters) => {
   setters.setAccountEntries(restoreAccounts(restored))
   setters.setTransfers(Array.isArray(restored?.transfers) ? restored.transfers : [])
   setters.setBudgets(Array.isArray(restored?.budgets) ? restored.budgets : [])
+  setters.setBudgetContributions(Array.isArray(restored?.budgetContributions) ? restored.budgetContributions : [])
   const restoredCycle = typeof restored?.budgetCycle === 'string' ? restored.budgetCycle : 'monthly'
   const restoredPeriods = Array.isArray(restored?.payPeriods) ? restored.payPeriods : []
   const customMatch = restoredCycle.match(/^custom\|(\d{4}-\d{2}-\d{2})\|(\d{4}-\d{2}-\d{2})$/)
@@ -125,7 +127,7 @@ export default function useCloudSync(data, setters) {
       }
     }, 150)
     return () => { if (saveTimer.current) clearTimeout(saveTimer.current) }
-  }, [cloudReady, data.expenses, data.income, data.categories, data.categoryEntries, data.accounts, data.transfers, data.budgets, data.budgetCycle, data.payPeriods])
+  }, [cloudReady, data.expenses, data.income, data.categories, data.categoryEntries, data.accounts, data.transfers, data.budgets, data.budgetContributions, data.budgetCycle, data.payPeriods])
 
   const retryCloudSync = () => {
     setCloudReady(false)
