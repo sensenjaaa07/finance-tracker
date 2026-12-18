@@ -281,7 +281,10 @@ function App() {
     if (activeForm === 'Categories') {
       const categoryRequest = createCategoriesFromForm(event); if (!categoryRequest) return
       // Allocations may be funded by income, savings, or balances in other accounts.
-      // The account-balance availability check is reflected in the Budget page.
+      if (categoryRequest.entry.amount > availableToAllocate) {
+        setToastMessage('Not enough unallocated money across your accounts. Available: ₱' + Math.max(0, availableToAllocate).toFixed(2) + '. Add funds to an account or reduce another allocation.')
+        return
+      }
       if (categoryRequest.selectedEntryId === 'new') {
         const newCategoryDefinition = { id: categoryRequest.entry.id, name: categoryRequest.entry.name }
         if (!categoryDefinitions.some(entry => entry.name === newCategoryDefinition.name)) setCategoryDefinitions(previous => [...previous, newCategoryDefinition])
