@@ -146,3 +146,19 @@
   .analytics-section-heading { align-items:stretch; flex-direction:column; gap:var(--spacing-sm); }
   .analytics-section-heading .dashboard-range-group { flex:1 1 auto; width:100%; }
 }
+
+
+.add-budget-funds-button { align-self:flex-start; margin-top:.35rem; padding:.45rem .75rem; border:1px solid var(--color-primary-dark); border-radius:var(--radius-full); background:rgba(16,185,129,.08); color:var(--color-primary-dark); font:inherit; font-size:var(--font-size-xs); font-weight:700; cursor:pointer; }
+.budget-funds-note { color:var(--text-secondary); font-size:var(--font-size-xs); }
+.budget-funds-overlay { position:fixed; inset:0; z-index:1000; display:grid; place-items:center; padding:1rem; background:rgba(15,23,42,.55); }
+.budget-funds-dialog { display:flex; flex-direction:column; gap:.7rem; width:min(100%,440px); padding:1.35rem; border:1px solid var(--border-light); border-radius:var(--radius-lg); background:var(--bg-card); box-shadow:0 20px 60px rgba(15,23,42,.22); }
+.budget-funds-dialog-header { display:flex; align-items:flex-start; justify-content:space-between; gap:1rem; }
+.budget-funds-dialog-header h2 { margin:0; color:var(--text-primary); font-size:1.15rem; }
+.budget-funds-dialog-header button { border:0; background:transparent; color:var(--text-secondary); font-size:1.6rem; line-height:1; cursor:pointer; }
+.budget-funds-dialog p { margin:0 0 .3rem; color:var(--text-secondary); font-size:var(--font-size-sm); line-height:1.5; }
+.budget-funds-dialog label { color:var(--text-primary); font-size:var(--font-size-sm); font-weight:600; }
+.budget-funds-dialog input,.budget-funds-dialog select { box-sizing:border-box; width:100%; min-height:44px; padding:.6rem .75rem; border:1px solid var(--border-light); border-radius:var(--radius-sm); background:var(--bg-card); color:var(--text-primary); font:inherit; }
+.budget-funds-actions { display:flex; justify-content:flex-end; gap:.65rem; margin-top:.45rem; }
+.budget-funds-actions button { min-height:40px; padding:.5rem .9rem; border:1px solid var(--color-primary-dark); border-radius:var(--radius-sm); background:var(--color-primary-dark); color:white; font:inherit; font-weight:600; cursor:pointer; }
+.budget-funds-actions .budget-funds-cancel { border-color:var(--border-light); background:var(--bg-card); color:var(--text-primary); }
+.budget-funds-actions button:disabled { opacity:.5; cursor:not-allowed; }
