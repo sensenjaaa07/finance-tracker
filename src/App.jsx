@@ -96,9 +96,16 @@ function App() {
   const { monthStart, monthEnd } = getCycleRange(selectedMonth, budgetCycle)
   const filteredExpenseEntries = filterExpensesByDate(expenseEntries, monthStart, monthEnd)
   const filteredIncomeEntries = filterExpensesByDate(incomeEntries, monthStart, monthEnd)
-  const monthlyIncomeTotal = filteredIncomeEntries.reduce((total, entry) => total + Number(entry.amount ?? 0), 0)
   const currentAllocationTotal = categoryEntries.reduce((total, entry) => total + Number(entry.amount ?? 0), 0)
-  const availableToAllocate = Math.max(0, monthlyIncomeTotal - currentAllocationTotal)
+  // Account balances already include recorded income, expenses, and transfers.
+  // Compare them with the unspent portion of the current budget so savings and
+  // other accounts can fund additional allocations without double-counting income.
+  const categorizedSpent = categoryEntries.reduce((total, category) => total + filteredExpenseEntries
+    .filter((expense) => expense.category === category.name)
+    .reduce((sum, expense) => sum + Number(expense.amount ?? 0), 0), 0)
+  const remainingAllocatedBudget = currentAllocationTotal - categorizedSpent
+  const totalAccountBalances = accountEntries.reduce((total, account) => total + Number(account.amount ?? 0), 0)
+  const availableToAllocate = totalAccountBalances - remainingAllocatedBudget
 
   const changeAccountBalance = (accountId, delta) => {
     const account = accountEntries.find((entry) => entry.id === accountId); if (!account) return false
@@ -273,8 +280,8 @@ function App() {
     }
     if (activeForm === 'Categories') {
       const categoryRequest = createCategoriesFromForm(event); if (!categoryRequest) return
-      const newAllocationTotal = currentAllocationTotal + categoryRequest.entry.amount
-      if (monthlyIncomeTotal > 0 && newAllocationTotal > monthlyIncomeTotal) { setToastMessage('This allocation exceeds your income for the selected month.'); return }
+      // Allocations may be funded by income, savings, or balances in other accounts.
+      // The account-balance availability check is reflected in the Budget page.
       if (categoryRequest.selectedEntryId === 'new') {
         const newCategoryDefinition = { id: categoryRequest.entry.id, name: categoryRequest.entry.name }
         if (!categoryDefinitions.some(entry => entry.name === newCategoryDefinition.name)) setCategoryDefinitions(previous => [...previous, newCategoryDefinition])
@@ -308,7 +315,7 @@ function App() {
   if (!cloudReady) return <div className="app-container" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: '24px', textAlign: 'center' }}><div><h2>{syncStatus === 'offline' ? 'Unable to connect to cloud storage' : 'Loading your finance data…'}</h2><p>{cloudError || 'Reading the latest data from cloud storage.'}</p>{syncStatus === 'offline' && <button type="button" className="header-button" style={{ marginTop: '16px' }} onClick={retryCloudSync}>Retry connection</button>}</div></div>
 
   return <div className="app-container"><Navigation /><main className="content-container"><Routes>
-    <Route path="/" element={<Dashboard expenseEntries={filteredExpenseEntries} allExpenseEntries={expenseEntries} incomeEntries={filteredIncomeEntries} allIncomeEntries={incomeEntries} categoryEntries={categoryEntries} budgets={budgets} onOpenAddForm={() => openAddForm('Expenses')} selectedMonth={selectedMonth} onMonthChange={setSelectedMonth} budgetCycle={budgetCycle} onBudgetCycleChange={setBudgetCycle} payPeriods={payPeriods} onPayPeriodsChange={updatePayPeriods} />} />
+    <Route path="/" element={<Dashboard expenseEntries={filteredExpenseEntries} allExpenseEntries={expenseEntries} incomeEntries={filteredIncomeEntries} allIncomeEntries={incomeEntries} categoryEntries={categoryEntries} accounts={accountEntries} budgets={budgets} onOpenAddForm={() => openAddForm('Expenses')} selectedMonth={selectedMonth} onMonthChange={setSelectedMonth} budgetCycle={budgetCycle} onBudgetCycleChange={setBudgetCycle} payPeriods={payPeriods} onPayPeriodsChange={updatePayPeriods} />} />
     <Route path="/budget" element={<Budget categoryEntries={categoryEntries} expenseEntries={filteredExpenseEntries} onOpenAddForm={() => openAddForm('Categories')} selectedMonth={selectedMonth} onMonthChange={setSelectedMonth} budgetCycle={budgetCycle} onBudgetCycleChange={setBudgetCycle} payPeriods={payPeriods} onPayPeriodsChange={updatePayPeriods} onUpdateCategoryAmount={updateCategoryAmount} onDeleteCategoryEntry={deleteCategoryEntry} onReallocateBudget={reallocateBudget} availableToAllocate={availableToAllocate} />} />
     <Route path="/transactions" element={<Transactions expenseEntries={filteredExpenseEntries} allExpenseEntries={expenseEntries} categoryEntries={categoryEntries} accounts={accountEntries} transfers={transfers.filter(transfer => filterExpensesByDate([transfer], monthStart, monthEnd).length > 0)} allTransfers={transfers} onOpenAddForm={() => openAddForm('Expenses')} selectedMonth={selectedMonth} onMonthChange={setSelectedMonth} budgetCycle={budgetCycle} onBudgetCycleChange={setBudgetCycle} payPeriods={payPeriods} onPayPeriodsChange={updatePayPeriods} onUpdateExpenseEntry={updateExpenseEntry} onDeleteExpenseEntry={deleteExpenseEntry} onDeleteTransfer={deleteTransfer} />} />
     <Route path="/income" element={<Income incomeEntries={filteredIncomeEntries} accounts={accountEntries} onOpenAddForm={() => openAddForm('Income')} selectedMonth={selectedMonth} onMonthChange={setSelectedMonth} budgetCycle={budgetCycle} onBudgetCycleChange={setBudgetCycle} payPeriods={payPeriods} onPayPeriodsChange={updatePayPeriods} onUpdateIncomeEntry={updateIncomeEntry} onDeleteIncomeEntry={deleteIncomeEntry} />} />
