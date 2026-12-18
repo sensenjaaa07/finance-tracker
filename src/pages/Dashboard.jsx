@@ -6,7 +6,7 @@ import { buildCategoryBreakdownData, buildMonthKeysForRange, buildTrendData, for
 import { calculateCategoryBudgetMetrics, getActiveBudgetForCategory, getBudgetRangeForPeriod } from '../services/budgetCalculations.js'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
-const Dashboard = ({ expenseEntries, incomeEntries, allExpenseEntries = expenseEntries, allIncomeEntries = incomeEntries, categoryEntries, budgets = [], onOpenAddForm, selectedMonth, onMonthChange, budgetCycle, onBudgetCycleChange, payPeriods, onPayPeriodsChange }) => {
+const Dashboard = ({ expenseEntries, incomeEntries, allExpenseEntries = expenseEntries, allIncomeEntries = incomeEntries, categoryEntries, accounts = [], budgets = [], onOpenAddForm, selectedMonth, onMonthChange, budgetCycle, onBudgetCycleChange, payPeriods, onPayPeriodsChange }) => {
   const [selectedCategory, setSelectedCategory] = useState(() => {
     try {
       return localStorage.getItem('finance-tracker-selected-category') || 'all'
@@ -63,7 +63,6 @@ const Dashboard = ({ expenseEntries, incomeEntries, allExpenseEntries = expenseE
   const uncategorizedEntries = expenseEntries.filter((expense) => !expense.category || expense.category === 'Uncategorized')
   const filteredCategories = resolvedSelectedCategory === 'all' ? categoryEntries : resolvedSelectedCategory === 'Uncategorized' ? [] : categoryEntries.filter((category) => category.name === resolvedSelectedCategory)
   const selectedCategoryEntry = resolvedSelectedCategory === 'all' ? null : categoryEntries.find((category) => category.name === resolvedSelectedCategory) ?? null
-  const totalIncome = incomeEntries.reduce((total, entry) => total + Number(entry.amount ?? 0), 0)
   const analyticsIncomeTotal = visibleIncome.reduce((total, entry) => total + Number(entry.amount ?? 0), 0)
   const totalAllocated = categoryEntries.reduce((total, entry) => total + Number(entry.amount ?? 0), 0)
   const totalSpent = resolvedSelectedCategory === 'all' ? expenseEntries.reduce((total, entry) => total + Number(entry.amount ?? 0), 0) : expenseEntries.filter((expense) => (expense.category || 'Uncategorized') === resolvedSelectedCategory).reduce((total, entry) => total + Number(entry.amount ?? 0), 0)
@@ -86,7 +85,10 @@ const Dashboard = ({ expenseEntries, incomeEntries, allExpenseEntries = expenseE
       ? Number(selectedCategoryEntry.amount ?? 0) - selectedCategorySpent
       : 0
   const selectedCategoryLabel = resolvedSelectedCategory === 'all' ? 'All categories' : resolvedSelectedCategory
-  const totalAvailableToAllocate = totalIncome - totalAllocated
+  // Account balances already include recorded income, expenses, and transfers.
+  // Subtract only the unspent allocated budget to avoid double-counting income.
+  const totalAccountBalances = accounts.reduce((total, account) => total + Number(account.amount ?? 0), 0)
+  const totalAvailableToAllocate = totalAccountBalances - totalRemaining
 
   const toggleMetric = (metricKey) => setVisibleMetrics((previousState) => ({ ...previousState, [metricKey]: !previousState[metricKey] }))
   const metricCards = [
