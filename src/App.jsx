@@ -135,6 +135,12 @@ function App() {
   function updateCategoryAmount(categoryId, amount) {
     const safeAmount = Number(amount); if (!Number.isFinite(safeAmount) || safeAmount < 0) return false
     const categoryDefinition = categoryDefinitions.find(entry => entry.id === categoryId); if (!categoryDefinition) return false
+    const currentAmount = Number(categoryEntries.find(entry => entry.id === categoryId || entry.name === categoryDefinition.name)?.amount ?? 0)
+    const additionalAmount = safeAmount - currentAmount
+    if (additionalAmount > availableToAllocate) {
+      setToastMessage('Not enough unallocated money across your accounts. Available: ₱' + Math.max(0, availableToAllocate).toFixed(2) + '. Add funds to an account or reduce another allocation.')
+      return false
+    }
     const targetKey = budgetCycle === 'monthly' ? `${selectedMonth}-monthly` : currentCycleKey
     setCategoryEntriesByMonth(previous => ({ ...previous, [targetKey]: [...(previous[targetKey] ?? []).filter((entry) => entry.id !== categoryId && entry.name !== categoryDefinition.name), { ...categoryDefinition, amount: safeAmount }] }))
     return true
