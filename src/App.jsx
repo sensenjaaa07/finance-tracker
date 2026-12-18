@@ -16,7 +16,7 @@ import useCloudSync from './services/useCloudSync.js'
 import { useEffect, useState } from 'react'
 import { Route, Routes } from 'react-router-dom'
 
-const EMPTY_DATA = { expenses: [], income: [], categories: [], categoryEntries: {}, accounts: [], transfers: [], budgets: [] }
+const EMPTY_DATA = { expenses: [], income: [], categories: [], categoryEntries: {}, accounts: [], transfers: [], budgets: [], budgetContributions: [] }
 
 function App() {
   const [activeForm, setActiveForm] = useState(null)
@@ -27,6 +27,7 @@ function App() {
   const [accountEntries, setAccountEntries] = useState(EMPTY_DATA.accounts)
   const [transfers, setTransfers] = useState(EMPTY_DATA.transfers)
   const [budgets, setBudgets] = useState(EMPTY_DATA.budgets)
+  const [budgetContributions, setBudgetContributions] = useState(EMPTY_DATA.budgetContributions)
   const [selectedMonth, setSelectedMonth] = useState(() => {
     try { return localStorage.getItem('finance-tracker-selected-month') || new Date().toISOString().slice(0, 7) } catch { return new Date().toISOString().slice(0, 7) }
   })
@@ -34,9 +35,9 @@ function App() {
   const [payPeriods, setPayPeriods] = useState([])
   const [toastMessage, setToastMessage] = useState('')
 
-  const cloudData = { expenses: expenseEntries, income: incomeEntries, categories: categoryDefinitions, categoryEntries: categoryEntriesByMonth, accounts: accountEntries, transfers, budgets, budgetCycle, payPeriods }
+  const cloudData = { expenses: expenseEntries, income: incomeEntries, categories: categoryDefinitions, categoryEntries: categoryEntriesByMonth, accounts: accountEntries, transfers, budgets, budgetContributions, budgetCycle, payPeriods }
   useEffect(() => { try { window.localStorage.setItem('finance-tracker-selected-month', selectedMonth) } catch { /* Ignore storage errors. */ } }, [selectedMonth])
-  const { cloudReady, syncStatus, cloudError, retryCloudSync } = useCloudSync(cloudData, { setExpenseEntries, setIncomeEntries, setCategoryDefinitions, setCategoryEntriesByMonth, setAccountEntries, setTransfers, setBudgets, setBudgetCycle, setPayPeriods })
+  const { cloudReady, syncStatus, cloudError, retryCloudSync } = useCloudSync(cloudData, { setExpenseEntries, setIncomeEntries, setCategoryDefinitions, setCategoryEntriesByMonth, setAccountEntries, setTransfers, setBudgets, setBudgetContributions, setBudgetCycle, setPayPeriods })
 
   const getCycleKey = (monthValue, cycleMode) => {
     if (!monthValue) return ''
@@ -97,15 +98,23 @@ function App() {
   const filteredExpenseEntries = filterExpensesByDate(expenseEntries, monthStart, monthEnd)
   const filteredIncomeEntries = filterExpensesByDate(incomeEntries, monthStart, monthEnd)
   const currentAllocationTotal = categoryEntries.reduce((total, entry) => total + Number(entry.amount ?? 0), 0)
-  // Account balances already include recorded income, expenses, and transfers.
-  // Compare them with the unspent portion of the current budget so savings and
-  // other accounts can fund additional allocations without double-counting income.
-  const categorizedSpent = categoryEntries.reduce((total, category) => total + filteredExpenseEntries
-    .filter((expense) => expense.category === category.name)
-    .reduce((sum, expense) => sum + Number(expense.amount ?? 0), 0), 0)
-  const remainingAllocatedBudget = currentAllocationTotal - categorizedSpent
-  const totalAccountBalances = accountEntries.reduce((total, account) => total + Number(account.amount ?? 0), 0)
-  const availableToAllocate = totalAccountBalances - remainingAllocatedBudget
+  const currentBudgetContributions = budgetContributions.filter((entry) => entry.cycleKey === currentCycleKey)
+  const manualBudgetFunds = currentBudgetContributions.reduce((total, entry) => total + Number(entry.amount ?? 0), 0)
+  const periodIncomeTotal = filteredIncomeEntries.reduce((total, entry) => total + Number(entry.amount ?? 0), 0)
+  const availableToAllocate = periodIncomeTotal - currentAllocationTotal + manualBudgetFunds
+
+  function addBudgetFunds(amount, accountId) {
+    const safeAmount = Number(amount)
+    const account = accountEntries.find((entry) => entry.id === accountId)
+    if (!account || !Number.isFinite(safeAmount) || safeAmount <= 0) {
+      setToastMessage('Choose a valid source account and enter an amount greater than zero.')
+      return false
+    }
+    const contribution = { id: crypto.randomUUID(), cycleKey: currentCycleKey, accountId, accountName: account.name, amount: safeAmount, createdAt: new Date().toISOString() }
+    setBudgetContributions((previous) => [...previous, contribution])
+    setToastMessage(`₱${safeAmount.toFixed(2)} from ${account.name} was added to Available to Allocate. Account balance was not changed.`)
+    return true
+  }
 
   const changeAccountBalance = (accountId, delta) => {
     const account = accountEntries.find((entry) => entry.id === accountId); if (!account) return false
@@ -138,7 +147,7 @@ function App() {
     const currentAmount = Number(categoryEntries.find(entry => entry.id === categoryId || entry.name === categoryDefinition.name)?.amount ?? 0)
     const additionalAmount = safeAmount - currentAmount
     if (additionalAmount > availableToAllocate) {
-      setToastMessage('Not enough unallocated money across your accounts. Available: ₱' + Math.max(0, availableToAllocate).toFixed(2) + '. Add funds to an account or reduce another allocation.')
+      setToastMessage('Not enough available budget. Available: ₱' + Math.max(0, availableToAllocate).toFixed(2) + '. Add funds to Available to Allocate or reduce another allocation.')
       return false
     }
     const targetKey = budgetCycle === 'monthly' ? `${selectedMonth}-monthly` : currentCycleKey
@@ -286,9 +295,9 @@ function App() {
     }
     if (activeForm === 'Categories') {
       const categoryRequest = createCategoriesFromForm(event); if (!categoryRequest) return
-      // Allocations may be funded by income, savings, or balances in other accounts.
+      // Allocations use income plus manually recorded budget contributions.
       if (categoryRequest.entry.amount > availableToAllocate) {
-        setToastMessage('Not enough unallocated money across your accounts. Available: ₱' + Math.max(0, availableToAllocate).toFixed(2) + '. Add funds to an account or reduce another allocation.')
+        setToastMessage('Not enough available budget. Available: ₱' + Math.max(0, availableToAllocate).toFixed(2) + '. Add funds to Available to Allocate or reduce another allocation.')
         return
       }
       if (categoryRequest.selectedEntryId === 'new') {
@@ -324,7 +333,7 @@ function App() {
   if (!cloudReady) return <div className="app-container" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: '24px', textAlign: 'center' }}><div><h2>{syncStatus === 'offline' ? 'Unable to connect to cloud storage' : 'Loading your finance data…'}</h2><p>{cloudError || 'Reading the latest data from cloud storage.'}</p>{syncStatus === 'offline' && <button type="button" className="header-button" style={{ marginTop: '16px' }} onClick={retryCloudSync}>Retry connection</button>}</div></div>
 
   return <div className="app-container"><Navigation /><main className="content-container"><Routes>
-    <Route path="/" element={<Dashboard expenseEntries={filteredExpenseEntries} allExpenseEntries={expenseEntries} incomeEntries={filteredIncomeEntries} allIncomeEntries={incomeEntries} categoryEntries={categoryEntries} accounts={accountEntries} budgets={budgets} onOpenAddForm={() => openAddForm('Expenses')} selectedMonth={selectedMonth} onMonthChange={setSelectedMonth} budgetCycle={budgetCycle} onBudgetCycleChange={setBudgetCycle} payPeriods={payPeriods} onPayPeriodsChange={updatePayPeriods} />} />
+    <Route path="/" element={<Dashboard expenseEntries={filteredExpenseEntries} allExpenseEntries={expenseEntries} incomeEntries={filteredIncomeEntries} allIncomeEntries={incomeEntries} categoryEntries={categoryEntries} accounts={accountEntries} budgets={budgets} budgetContributions={currentBudgetContributions} onAddBudgetFunds={addBudgetFunds} onOpenAddForm={() => openAddForm('Expenses')} selectedMonth={selectedMonth} onMonthChange={setSelectedMonth} budgetCycle={budgetCycle} onBudgetCycleChange={setBudgetCycle} payPeriods={payPeriods} onPayPeriodsChange={updatePayPeriods} />} />
     <Route path="/budget" element={<Budget categoryEntries={categoryEntries} expenseEntries={filteredExpenseEntries} onOpenAddForm={() => openAddForm('Categories')} selectedMonth={selectedMonth} onMonthChange={setSelectedMonth} budgetCycle={budgetCycle} onBudgetCycleChange={setBudgetCycle} payPeriods={payPeriods} onPayPeriodsChange={updatePayPeriods} onUpdateCategoryAmount={updateCategoryAmount} onDeleteCategoryEntry={deleteCategoryEntry} onReallocateBudget={reallocateBudget} availableToAllocate={availableToAllocate} />} />
     <Route path="/transactions" element={<Transactions expenseEntries={filteredExpenseEntries} allExpenseEntries={expenseEntries} categoryEntries={categoryEntries} accounts={accountEntries} transfers={transfers.filter(transfer => filterExpensesByDate([transfer], monthStart, monthEnd).length > 0)} allTransfers={transfers} onOpenAddForm={() => openAddForm('Expenses')} selectedMonth={selectedMonth} onMonthChange={setSelectedMonth} budgetCycle={budgetCycle} onBudgetCycleChange={setBudgetCycle} payPeriods={payPeriods} onPayPeriodsChange={updatePayPeriods} onUpdateExpenseEntry={updateExpenseEntry} onDeleteExpenseEntry={deleteExpenseEntry} onDeleteTransfer={deleteTransfer} />} />
     <Route path="/income" element={<Income incomeEntries={filteredIncomeEntries} accounts={accountEntries} onOpenAddForm={() => openAddForm('Income')} selectedMonth={selectedMonth} onMonthChange={setSelectedMonth} budgetCycle={budgetCycle} onBudgetCycleChange={setBudgetCycle} payPeriods={payPeriods} onPayPeriodsChange={updatePayPeriods} onUpdateIncomeEntry={updateIncomeEntry} onDeleteIncomeEntry={deleteIncomeEntry} />} />
