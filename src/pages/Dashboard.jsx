@@ -6,7 +6,7 @@ import { buildCategoryBreakdownData, buildMonthKeysForRange, buildTrendData, for
 import { calculateCategoryBudgetMetrics, getActiveBudgetForCategory, getBudgetRangeForPeriod } from '../services/budgetCalculations.js'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
-const Dashboard = ({ expenseEntries, incomeEntries, allExpenseEntries = expenseEntries, allIncomeEntries = incomeEntries, categoryEntries, accounts = [], budgets = [], onOpenAddForm, selectedMonth, onMonthChange, budgetCycle, onBudgetCycleChange, payPeriods, onPayPeriodsChange }) => {
+const Dashboard = ({ expenseEntries, incomeEntries, allExpenseEntries = expenseEntries, allIncomeEntries = incomeEntries, categoryEntries, accounts = [], budgets = [], budgetContributions = [], onAddBudgetFunds, onOpenAddForm, selectedMonth, onMonthChange, budgetCycle, onBudgetCycleChange, payPeriods, onPayPeriodsChange }) => {
   const [selectedCategory, setSelectedCategory] = useState(() => {
     try {
       return localStorage.getItem('finance-tracker-selected-category') || 'all'
@@ -15,6 +15,9 @@ const Dashboard = ({ expenseEntries, incomeEntries, allExpenseEntries = expenseE
     }
   })
   const [rangeKey, setRangeKey] = useState('6m')
+  const [showAddFunds, setShowAddFunds] = useState(false)
+  const [fundsAmount, setFundsAmount] = useState('')
+  const [fundsAccountId, setFundsAccountId] = useState(accounts[0]?.id ?? '')
   const [visibleMetrics, setVisibleMetrics] = useState({ spent: true, cashLeft: true, allocated: false, availableToAllocate: true })
   const [metricOrder] = useState(['cashLeft', 'spent', 'availableToAllocate', 'allocated'])
 
@@ -85,10 +88,18 @@ const Dashboard = ({ expenseEntries, incomeEntries, allExpenseEntries = expenseE
       ? Number(selectedCategoryEntry.amount ?? 0) - selectedCategorySpent
       : 0
   const selectedCategoryLabel = resolvedSelectedCategory === 'all' ? 'All categories' : resolvedSelectedCategory
-  // Account balances already include recorded income, expenses, and transfers.
-  // Subtract only the unspent allocated budget to avoid double-counting income.
-  const totalAccountBalances = accounts.reduce((total, account) => total + Number(account.amount ?? 0), 0)
-  const totalAvailableToAllocate = totalAccountBalances - totalRemaining
+  const incomeForBudgetPeriod = incomeEntries.reduce((total, entry) => total + Number(entry.amount ?? 0), 0)
+  const manualFundsTotal = budgetContributions.reduce((total, entry) => total + Number(entry.amount ?? 0), 0)
+  const totalAvailableToAllocate = incomeForBudgetPeriod - totalAllocated + manualFundsTotal
+
+  const submitBudgetFunds = (event) => {
+    event.preventDefault()
+    const saved = onAddBudgetFunds?.(fundsAmount, fundsAccountId)
+    if (saved) {
+      setFundsAmount('')
+      setShowAddFunds(false)
+    }
+  }
 
   const toggleMetric = (metricKey) => setVisibleMetrics((previousState) => ({ ...previousState, [metricKey]: !previousState[metricKey] }))
   const metricCards = [
@@ -140,7 +151,8 @@ const Dashboard = ({ expenseEntries, incomeEntries, allExpenseEntries = expenseE
         <div className="dashboard-filter-group"><label htmlFor="dashboard-category-filter">View</label><select id="dashboard-category-filter" value={resolvedSelectedCategory} onChange={(event) => setSelectedCategory(event.target.value)}><option value="all">All categories</option><option value="Uncategorized">Uncategorized</option>{categoryEntries.map((category) => <option key={category.id} value={category.name}>{category.name}</option>)}</select><span className="dashboard-selected-view">Selected: <strong>{resolvedSelectedCategory === 'all' ? 'All categories' : resolvedSelectedCategory}</strong></span></div>
         <div className="dashboard-filter-group dashboard-visibility-group"><span>Visible metrics</span><div className="dashboard-visibility-toggle-group">{orderedMetricButtons.map((metric) => <button key={metric.key} type="button" className={`metric-toggle ${visibleMetrics[metric.key] ? 'is-visible' : 'is-hidden'}`} onClick={() => toggleMetric(metric.key)}>{metric.label}</button>)}</div></div>
       </div>
-      <div className="dashboard-summary">{metricCards.filter((metric) => visibleMetrics[metric.key]).sort((a, b) => metricOrder.indexOf(a.key) - metricOrder.indexOf(b.key)).map((metric) => <div className="summary-card" key={metric.key}><p>{metric.label}</p><strong className={metric.negative ? 'amount-negative' : ''}>{metric.value}</strong></div>)}</div>
+      <div className="dashboard-summary">{metricCards.filter((metric) => visibleMetrics[metric.key]).sort((a, b) => metricOrder.indexOf(a.key) - metricOrder.indexOf(b.key)).map((metric) => <div className="summary-card" key={metric.key}><p>{metric.label}</p><strong className={metric.negative ? 'amount-negative' : ''}>{metric.value}</strong>{metric.key === 'availableToAllocate' && <><button type="button" className="add-budget-funds-button" onClick={() => setShowAddFunds(true)}>＋ Add funds</button>{manualFundsTotal > 0 && <span className="budget-funds-note">Includes {formatCurrency(manualFundsTotal)} manually added</span>}</>}</div>)}</div>
+      {showAddFunds && <div className="budget-funds-overlay" role="dialog" aria-modal="true" aria-labelledby="budget-funds-title"><form className="budget-funds-dialog" onSubmit={submitBudgetFunds}><div className="budget-funds-dialog-header"><h2 id="budget-funds-title">Add funds to Available to Allocate</h2><button type="button" aria-label="Close" onClick={() => setShowAddFunds(false)}>×</button></div><p>Record money from savings or another account as extra budget money. This will not change the account balance.</p><label htmlFor="budget-funds-account">Source account</label><select id="budget-funds-account" value={fundsAccountId} onChange={(event) => setFundsAccountId(event.target.value)} required><option value="">Select an account</option>{accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select><label htmlFor="budget-funds-amount">Amount</label><input id="budget-funds-amount" type="number" min="0.01" step="0.01" value={fundsAmount} onChange={(event) => setFundsAmount(event.target.value)} placeholder="0.00" required /><div className="budget-funds-actions"><button type="button" className="budget-funds-cancel" onClick={() => setShowAddFunds(false)}>Cancel</button><button type="submit" disabled={!accounts.length || !fundsAccountId || !(Number(fundsAmount) > 0)}>Add funds</button></div></form></div>}
 
       <div className="daily-budget-section">
         <div className="daily-budget-header"><div><p className="chart-eyebrow">Daily budgeting</p><h2>How much can I spend?</h2><p className="daily-budget-description">Daily budgeting uses the month and pay period selected in the header.</p></div>{budgetMetrics?.status === 'over_budget' && <span className="daily-budget-status status-danger">Over budget</span>}{budgetMetrics?.status === 'completed' && <span className="daily-budget-status status-neutral">Period ended</span>}{budgetMetrics?.status === 'active' && budgetMetrics.dailyStatus === 'under' && <span className="daily-budget-status status-good">On track</span>}</div>
